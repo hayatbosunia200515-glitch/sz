@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Income Platform Demo + Admin Panel</title>
+<style>
+body { font-family: Arial, sans-serif; background:#f4f4f4; margin:0; padding:0; }
+header { background:#007bff; color:#fff; padding:15px; display:flex; justify-content:space-between; align-items:center; }
+header .balance { font-size:18px; }
+header .customer-care a { color:#fff; text-decoration:none; font-weight:bold; background:#28a745; padding:6px 10px; border-radius:5px; }
+.container { padding:20px; max-width:900px; margin:auto; }
+.form-section { background:#fff; padding:20px; border-radius:8px; margin-bottom:15px; box-shadow:0 2px 5px rgba(0,0,0,0.1); }
+.form-section input { padding:8px; margin:5px 0; width:100%; border-radius:5px; border:1px solid #ccc; }
+.form-section button { padding:10px 20px; background:#007bff; color:#fff; border:none; border-radius:5px; cursor:pointer; margin-top:10px; }
+.form-section button:hover{background:#0056b3;}
+.plan { background:#fff; padding:15px; margin-bottom:15px; border-radius:8px; box-shadow:0 2px 5px rgba(0,0,0,0.1); }
+.plan h3{ margin:0 0 5px; }
+.buy-btn{ display:inline-block; margin-top:10px; padding:10px 20px; background:#28a745; color:#fff; border:none; border-radius:5px; font-weight:bold; cursor:pointer; }
+.buy-btn:hover{ background:#218838; }
+.message { margin-top:10px; font-weight:bold; }
+.logout-btn { padding:8px 15px; background:#dc3545; color:#fff; border:none; border-radius:5px; cursor:pointer; }
+.logout-btn:hover { background:#b52a37; }
+.admin-user-card { border:1px solid #ccc; padding:10px; margin-bottom:10px; border-radius:5px; background:#fafafa; }
+</style>
+</head>
+<body>
+<header>
+<div class="balance">💰 Balance: <span id="balance">0</span></div>
+<div class="customer-care">
+<a href="https://wa.me/544665555" target="_blank">Customer Care</a>
+<button id="logoutBtn" class="logout-btn" style="display:none;" onclick="logoutUser()">Logout</button>
+</div>
+</header>
+
+<div class="container">
+  <!-- Login / Registration -->
+  <div id="auth-section" class="form-section">
+    <h3>Register / Login</h3>
+    <input type="text" id="username" placeholder="নাম">
+    <input type="email" id="email" placeholder="ইমেইল">
+    <input type="password" id="password" placeholder="পাসওয়ার্ড">
+    <button onclick="registerUser()">Register</button>
+    <button onclick="loginUser()">Login</button>
+    <div class="message" id="auth-msg"></div>
+  </div>
+
+  <!-- Deposit / Withdraw -->
+  <div id="bank-section" class="form-section" style="display:none;">
+    <h3>Deposit</h3>
+    <div class="message" id="deposit-msg"></div>
+    <button onclick="showDeposit()">Deposit Instructions</button>
+    <h3>Withdraw</h3>
+    <input type="number" id="withdraw-amount" placeholder="টাকার পরিমাণ">
+    <button onclick="requestWithdraw()">Withdraw</button>
+    <div class="message" id="withdraw-msg"></div>
+  </div>
+
+  <!-- Plans & User Code -->
+  <div id="plans-section" style="display:none;"></div>
+
+  <!-- ADMIN PANEL -->
+  <div id="admin-login-section" class="form-section">
+    <h3>Admin Login</h3>
+    <input type="text" id="admin-username" placeholder="Admin Username">
+    <input type="password" id="admin-password" placeholder="Admin Password">
+    <button onclick="adminLogin()">Login as Admin</button>
+    <div class="message" id="admin-login-msg"></div>
+  </div>
+
+  <div id="admin-panel" class="form-section" style="display:none;">
+    <h3>Admin Panel</h3>
+    <p>নতুন যেই user register করবে, তা এখানে সাথে সাথে দেখাবে (এই tab/browser-এ)।</p>
+    <button onclick="loadUsersForAdmin()">Reload Users</button>
+    <button onclick="adminLogout()">Logout Admin</button>
+    <div class="message" id="admin-panel-msg"></div>
+    <div id="admin-users-list"></div>
+  </div>
+</div>
+
+<script>
+// ===== User & Balance =====
+let users = JSON.parse(localStorage.getItem('users')) || [];
+let currentUser = JSON.parse(localStorage.getItem('currentUser')) || null;
+
+// ===== Admin Config (demo) =====
+const ADMIN_USER = "admin";      // ইচ্ছেমতো বদলাতে পারো
+const ADMIN_PASS = "123456";     // ইচ্ছেমতো বদলাতে পারো
+let isAdminLoggedIn = false;
+
+// ===== Generate Random UID =====
+function generateUserCode(){
+  let randNum = Math.floor(100000 + Math.random()*900000);
+  return "UID. " + randNum;
+}
+
+// ===== Show / Hide sections based on session =====
+function loadUserSession(){
+  if(currentUser){
+    document.getElementById('balance').innerText = currentUser.balance;
+    document.getElementById('auth-section').style.display="none";
+    document.getElementById('bank-section').style.display="block";
+    document.getElementById('plans-section').style.display="block";
+    document.getElementById('logoutBtn').style.display="inline-block";
+    renderPlans();
+    renderUserCode();
+  }
+}
+
+// ===== Plans =====
+let plans = [
+  {name:"Plan 1", deposit:500, daily:300},
+  {name:"Plan 2", deposit:1000, daily:500},
+  {name:"Plan 3", deposit:2000, daily:800},
+  {name:"Plan 4", deposit:3000, daily:1200},
+  {name:"Plan 5", deposit:4000, daily:1500},
+  {name:"Plan 6", deposit:5000, daily:2000},
+  {name:"Plan 7", deposit:6000, daily:2500},
+  {name:"Plan 8", deposit:7000, daily:3000},
+  {name:"Plan 9", deposit:8000, daily:3500},
+  {name:"Plan 10", deposit:10000, daily:5000}
+];
+
+// ===== Render Plans =====
+function renderPlans(){
+  const container = document.getElementById('plans-section');
+  container.innerHTML = '';
+  plans.forEach((plan,index)=>{
+    let div = document.createElement('div');
+    div.className = 'plan';
+    let freeBtn = '';
+    if(index===0 && (!currentUser.plans || !currentUser.plans.includes("Plan 1"))){
+      freeBtn = `<button class="buy-btn" onclick="claimFreePlan(${index})">Claim Free Plan</button>`;
+    } else {
+      freeBtn = `<button class="buy-btn" onclick="buyPlan(${index})">Buy Now</button>`;
+    }
+    div.innerHTML = `<h3>${plan.name} - ${plan.deposit} Taka</h3>
+    <p>Daily Income: ${plan.daily} Taka for 90 days</p>
+    ${freeBtn}
+    <div class="message" id="plan-msg-${index}"></div>`;
+    container.appendChild(div);
+  });
+}
+
+// ===== Auth Functions =====
+function registerUser(){
+  const msgDiv = document.getElementById('auth-msg');
+  let name = document.getElementById('username').value.trim();
+  let email = document.getElementById('email').value.trim().toLowerCase();
+  let pass = document.getElementById('password').value.trim();
+  if(!name || !email || !pass){
+    msgDiv.style.color="red";
+    msgDiv.innerText="সব ফিল্ড পূরণ করুন";
+    return;
+  }
+  if(users.find(u=>u.email===email)){
+    msgDiv.style.color="red";
+    msgDiv.innerText="ইমেইল আগে ব্যবহার হয়েছে";
+    return;
+  }
+  let newUser = {
+    name: name,
+    email: email,
+    password: pass,
+    balance: 0,
+    plans: [],
+    userCode: generateUserCode(),
+    createdAt: Date.now()       // নতুন ফিল্ড: কবে তৈরি হয়েছে
+  };
+  users.push(newUser);
+  currentUser = newUser;
+  updateUserData();
+  msgDiv.style.color="green";
+  msgDiv.innerText="Registration Successful!";
+  loadUserSession();
+
+  // যদি admin panel খোলা থাকে, সঙ্গে সঙ্গে list রিফ্রেশ করো
+  if(isAdminLoggedIn){
+    loadUsersForAdmin();
+  }
+}
+
+function loginUser(){
+  const msgDiv = document.getElementById('auth-msg');
+  let name = document.getElementById('username').value.trim();
+  let email = document.getElementById('email').value.trim().toLowerCase();
+  let pass = document.getElementById('password').value.trim();
+  let user = users.find(u => u.email===email && u.password===pass && u.name===name);
+  if(!user){
+    msgDiv.style.color="red";
+    msgDiv.innerText="Invalid Login: Email, Password অথবা Username ভুল!";
+    return;
+  }
+  currentUser = user;
+  updateUserData();
+  loadUserSession();
+}
+
+// ===== Logout =====
+function logoutUser(){
+  currentUser = null;
+  localStorage.removeItem('currentUser');
+  document.getElementById('auth-section').style.display="block";
+  document.getElementById('bank-section').style.display="none";
+  document.getElementById('plans-section').style.display="none";
+  document.getElementById('logoutBtn').style.display="none";
+  document.getElementById('balance').innerText = 0;
+}
+
+// ===== Free Plan Claim =====
+function claimFreePlan(index){
+  const plan = plans[index];
+  if(!currentUser.plans) currentUser.plans = [];
+  if(!currentUser.plans.includes(plan.name)){
+    currentUser.plans.push(plan.name);
+    currentUser.balance += plan.daily;
+    updateUserData();
+    document.getElementById(`plan-msg-${index}`).style.color="green";
+    document.getElementById(`plan-msg-${index}`).innerText="Free Plan Claimed! Balance Updated.";
+    document.getElementById('balance').innerText = currentUser.balance;
+    renderPlans();
+  }
+}
+
+// ===== Buy Plan =====
+function buyPlan(index){
+  const plan = plans[index];
+  const msgDiv = document.getElementById(`plan-msg-${index}`);
+  if(currentUser.plans.includes(plan.name)){
+    msgDiv.style.color="red";
+    msgDiv.innerText="You already bought this plan!";
+    return;
+  }
+  currentUser.plans.push(plan.name);
+  updateUserData();
+  msgDiv.style.color="green";
+  msgDiv.innerText="Plan purchased! (Demo - Balance deduction not implemented)";
+}
+
+// ===== Deposit / Withdraw =====
+function showDeposit(){
+  const msgDiv = document.getElementById('deposit-msg');
+  msgDiv.style.color="blue";
+  msgDiv.innerHTML = `
+    বিকাশ নাম্বার: 01777777787<br>
+    এই নাম্বারে টাকা সেন্ড মানি করুন।<br>
+    কিছুক্ষণ অপেক্ষা করুন।<br>
+    নিচে ট্রানজেকশন কোড দিন: <input type="text" id="transactionCode" placeholder="트ানজেকশন কোড"><br>
+    <button onclick="depositOk()">OK</button>
+    <span id="transaction-success" style="margin-left:10px;font-weight:bold;"></span>
+  `;
+}
+
+function depositOk(){
+  const txnCode = document.getElementById('transactionCode').value.trim();
+  const successSpan = document.getElementById('transaction-success');
+  const msgDiv = document.getElementById('deposit-msg');
+  if(txnCode.length>0){
+    successSpan.style.color="green";
+    successSpan.innerText = "✅ Successful";
+    msgDiv.style.color="blue";
+  } else {
+    successSpan.style.color="red";
+    successSpan.innerText = "❌ Invalid Code";
+  }
+}
+
+function requestWithdraw(){
+  const msgDiv = document.getElementById('withdraw-msg');
+  let amt = parseInt(document.getElementById('withdraw-amount').value);
+  if(isNaN(amt) || amt<=0){
+    msgDiv.style.color="red";
+    msgDiv.innerText="সঠিকভাবে টাকা লিখুন";
+    return;
+  }
+  if(amt>currentUser.balance){
+    msgDiv.style.color="red";
+    msgDiv.innerText="Balance কম আছে";
+    return;
+  }
+  let userNum = prompt(`আপনি ${amt} টাকা উইথড্র করতে যাচ্ছেন। Verification নাম্বার লিখুন (যেকোনো বাংলাদেশি নাম্বার হতে পারে):`);
+  if(userNum && /^[0-9]{11}$/.test(userNum)){
+    currentUser.balance -= amt;
+    updateUserData();
+    msgDiv.style.color="green";
+    msgDiv.innerText = `${amt} টাকা কেটে নেওয়া হয়েছে। বাকি ব্যালেন্স: ${currentUser.balance} Taka`;
+    document.getElementById('balance').innerText = currentUser.balance;
+  } else {
+    msgDiv.style.color="red";
+    msgDiv.innerText = "নম্বর সঠিক নয়!";
+  }
+  document.getElementById('withdraw-amount').value='';
+}
+
+// ===== Show single UID =====
+function renderUserCode(){
+  const container = document.getElementById('plans-section');
+  let codeDiv = document.createElement('div');
+  codeDiv.className = 'form-section';
+  codeDiv.innerHTML = `<h3>আপনার UID</h3>
+  <p>${currentUser.userCode}</p>`;
+  container.prepend(codeDiv);
+}
+
+// ===== Update User Data =====
+function updateUserData(){
+  if(currentUser){
+    let idx = users.findIndex(u=>u.email===currentUser.email);
+    if(idx !== -1){
+      users[idx] = currentUser;
+    }
+  }
+  localStorage.setItem('users',JSON.stringify(users));
+  localStorage.setItem('currentUser',JSON.stringify(currentUser));
+}
+
+// ===== Admin Login / Logout =====
+function adminLogin(){
+  const u = document.getElementById('admin-username').value.trim();
+  const p = document.getElementById('admin-password').value.trim();
+  const msg = document.getElementById('admin-login-msg');
+
+  if(u === ADMIN_USER && p === ADMIN_PASS){
+    isAdminLoggedIn = true;
+    msg.style.color = "green";
+    msg.innerText = "Admin login successful!";
+    document.getElementById('admin-panel').style.display = "block";
+    loadUsersForAdmin();
+  }else{
+    msg.style.color = "red";
+    msg.innerText = "Wrong admin username or password!";
+  }
+}
+
+function adminLogout(){
+  isAdminLoggedIn = false;
+  document.getElementById('admin-panel').style.display = "none";
+  document.getElementById('admin-login-msg').innerText = "";
+  document.getElementById('admin-panel-msg').innerText = "";
+}
+
+// ===== Admin: Load Users (latest first), Control Balance & Plans =====
+function loadUsersForAdmin(){
+  if(!isAdminLoggedIn){
+    alert("Admin not logged in!");
+    return;
+  }
+  const wrap = document.getElementById('admin-users-list');
+  wrap.innerHTML = "";
+
+  if(!users || users.length === 0){
+    wrap.innerHTML = "<p>কোনো User পাওয়া যায়নি</p>";
+    return;
+  }
+
+  // createdAt অনুযায়ী sort করে নতুন user গুলো উপরে দেখাও
+  let sortedUsers = [...users].sort((a,b)=>{
+    return (b.createdAt || 0) - (a.createdAt || 0);
+  });
+
+  sortedUsers.forEach((u)=>{
+    const realIndex = users.findIndex(x => x.email === u.email);
+    const index = realIndex; // adminUpdateBalance ইত্যাদি জন্য index দরকার
+
+    const div = document.createElement('div');
+    div.className = "admin-user-card";
+
+    const plansText = u.plans && u.plans.length ? u.plans.join(", ") : "No plans";
+
+    let createdText = "";
+    if(u.createdAt){
+      const d = new Date(u.createdAt);
+      createdText = d.toLocaleString();
+    }
+
+    div.innerHTML = `
+      <p><strong>Name:</strong> ${u.name}</p>
+      <p><strong>Email:</strong> ${u.email}</p>
+      <p><strong>UID:</strong> ${u.userCode || ""}</p>
+      <p><strong>Joined:</strong> ${createdText}</p>
+      <p><strong>Balance:</strong> <span id="admin-balance-${index}">${u.balance}</span> Taka</p>
+      <p><strong>Plans:</strong> <span id="admin-plans-${index}">${plansText}</span></p>
+      <input type="number" id="admin-new-balance-${index}" placeholder="New Balance">
+      <button onclick="adminUpdateBalance(${index})">Update Balance</button>
+      <br>
+      <input type="text" id="admin-add-plan-${index}" placeholder="Add Plan Name (e.g. Plan 1)">
+      <button onclick="adminAddPlan(${index})">Add Plan</button>
+      <button onclick="adminResetPlans(${index})">Reset Plans</button>
+    `;
+    wrap.appendChild(div);
+  });
+}
+
+function adminUpdateBalance(i){
+  if(!isAdminLoggedIn){
+    alert("Admin not logged in!");
+    return;
+  }
+  const newBalInput = document.getElementById(`admin-new-balance-${i}`);
+  let val = parseInt(newBalInput.value);
+  if(isNaN(val)){
+    alert("সঠিক balance লিখুন");
+    return;
+  }
+
+  users[i].balance = val;
+
+  if(currentUser && currentUser.email === users[i].email){
+    currentUser.balance = val;
+    document.getElementById('balance').innerText = currentUser.balance;
+  }
+
+  localStorage.setItem('users',JSON.stringify(users));
+  if(currentUser){
+    localStorage.setItem('currentUser',JSON.stringify(currentUser));
+  }
+  document.getElementById(`admin-balance-${i}`).innerText = val;
+  document.getElementById('admin-panel-msg').style.color = "green";
+  document.getElementById('admin-panel-msg').innerText = "Balance updated!";
+}
+
+function adminAddPlan(i){
+  if(!isAdminLoggedIn){
+    alert("Admin not logged in!");
+    return;
+  }
+  const planInput = document.getElementById(`admin-add-plan-${i}`);
+  let pName = planInput.value.trim();
+  if(!pName){
+    alert("Plan name লিখুন");
+    return;
+  }
+
+  if(!users[i].plans) users[i].plans = [];
+  if(!users[i].plans.includes(pName)){
+    users[i].plans.push(pName);
+  }
+
+  if(currentUser && currentUser.email === users[i].email){
+    currentUser.plans = users[i].plans;
+  }
+
+  localStorage.setItem('users',JSON.stringify(users));
+  if(currentUser){
+    localStorage.setItem('currentUser',JSON.stringify(currentUser));
+  }
+
+  document.getElementById(`admin-plans-${i}`).innerText = users[i].plans.join(", ");
+  document.getElementById('admin-panel-msg').style.color = "green";
+  document.getElementById('admin-panel-msg').innerText = "Plan added!";
+}
+
+function adminResetPlans(i){
+  if(!isAdminLoggedIn){
+    alert("Admin not logged in!");
+    return;
+  }
+  if(!confirm("এই user-এর সব plan reset হবে, Continue?")) return;
+
+  users[i].plans = [];
+
+  if(currentUser && currentUser.email === users[i].email){
+    currentUser.plans = [];
+  }
+
+  localStorage.setItem('users',JSON.stringify(users));
+  if(currentUser){
+    localStorage.setItem('currentUser',JSON.stringify(currentUser));
+  }
+
+  document.getElementById(`admin-plans-${i}`).innerText = "No plans";
+  document.getElementById('admin-panel-msg').style.color = "green";
+  document.getElementById('admin-panel-msg').innerText = "Plans reset!";
+}
+
+// ===== Load session on page load =====
+loadUserSession();
+</script>
+</body>
+</html>
